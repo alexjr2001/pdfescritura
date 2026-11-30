@@ -45,11 +45,20 @@ class Generador:
     MSO_FALSE = 0
     MSO_TRUE = -1
     MSO_SEND_BEHIND_TEXT = 5
+    ENCABEZADO_TOP = 18 + 0.5 * PUNTOS_POR_CM
+    ENCABEZADO_ALTURA_DATOS = 46
+    COLOR_ENCABEZADO = 0x401000  # Azul oscuro RGB(0, 16, 64), en formato BGR de Word.
     TEXTO_FOOTER = (
         "Se emite el presente testimonio de conformidad con lo regulado por los artículos 24° y 28° del Decreto "
         "Legislativo N° 1049 - Decreto Legislativo del Notariado, en concordancia con lo regulado por la ley de "
         "firmas y certificados digitales y su reglamento aprobado por Decreto Supremo N° 052-2008-PCM. "
-        "Este documento notarial en formato digital contiene el traslado de la Escritura Pública."
+        "Este documento notarial en formato digital contiene el traslado del instrumento público protocolar."
+    )
+    DATOS_NOTARIA = (
+        "NOTARÍA VILCA GUTIÉRREZ\r"
+        "CALLE SANTA MARTA 203, CERCADO - AREQUIPA\r"
+        "CONTACTO : 951151770\r"
+        "CORREO: notariavilcagutierrez@gmail.com"
     )
 
     def __init__(self, ruta):
@@ -85,7 +94,7 @@ class Generador:
         # Evita duplicar la marca de agua al guardar varias veces.
         for i in range(encabezado.Shapes.Count, 0, -1):
             forma = encabezado.Shapes.Item(i)
-            if forma.Name == "MarcaAguaTestimonio":
+            if forma.Name in {"MarcaAguaTestimonio", "DatosNotariaTestimonio"}:
                 forma.Delete()
 
         marca = encabezado.Shapes.AddTextbox(
@@ -103,7 +112,10 @@ class Generador:
         texto_marca.Font.Name = "Calibri"
         texto_marca.Font.Size = 21
         texto_marca.Font.Bold = self.MSO_TRUE
-        texto_marca.Font.Color = 8421504  # Gris plomo (RGB 128,128,128)
+        texto_marca.Font.Color = self.COLOR_ENCABEZADO
+        texto_marca.ParagraphFormat.SpaceBefore = 0
+        texto_marca.ParagraphFormat.SpaceAfter = 0
+        texto_marca.ParagraphFormat.LineSpacingRule = 0
         marca.TextFrame.MarginLeft = 0
         marca.TextFrame.MarginRight = 0
         marca.TextFrame.MarginTop = 0
@@ -115,13 +127,45 @@ class Generador:
         marca.WrapFormat.Type = self.WD_WRAP_NONE
         marca.RelativeHorizontalPosition = self.WD_RELATIVE_HORIZONTAL_POSITION_PAGE
         marca.RelativeVerticalPosition = self.WD_RELATIVE_VERTICAL_POSITION_PAGE
-        marca.Top = 18
+        marca.Top = self.ENCABEZADO_TOP
 
         ancho_pagina = seccion.PageSetup.PageWidth
         separacion_derecha = 8
         marca.Left = ancho_pagina - marca.Width - separacion_derecha
 
         marca.ZOrder(self.MSO_SEND_BEHIND_TEXT)
+
+        izquierda = min(max(18, seccion.PageSetup.LeftMargin), max(18, marca.Left - 220))
+        datos = encabezado.Shapes.AddTextbox(
+            self.WD_TEXT_ORIENTATION_HORIZONTAL,
+            0,
+            0,
+            max(1, min(300, marca.Left - izquierda - 8)),
+            self.ENCABEZADO_ALTURA_DATOS,
+            encabezado.Range,
+        )
+        datos.Name = "DatosNotariaTestimonio"
+        texto_datos = datos.TextFrame.TextRange
+        texto_datos.Text = self.DATOS_NOTARIA
+        texto_datos.Font.Name = "Calibri"
+        texto_datos.Font.Size = 9
+        texto_datos.Font.Bold = self.MSO_FALSE
+        texto_datos.Font.Color = self.COLOR_ENCABEZADO
+        texto_datos.ParagraphFormat.SpaceBefore = 0
+        texto_datos.ParagraphFormat.SpaceAfter = 0
+        texto_datos.ParagraphFormat.LineSpacingRule = 0
+        datos.TextFrame.MarginLeft = 0
+        datos.TextFrame.MarginRight = 0
+        datos.TextFrame.MarginTop = 0
+        datos.TextFrame.MarginBottom = 0
+        datos.Line.Visible = self.MSO_FALSE
+        datos.Fill.Visible = self.MSO_FALSE
+        datos.WrapFormat.Type = self.WD_WRAP_NONE
+        datos.RelativeHorizontalPosition = self.WD_RELATIVE_HORIZONTAL_POSITION_PAGE
+        datos.RelativeVerticalPosition = self.WD_RELATIVE_VERTICAL_POSITION_PAGE
+        datos.Left = izquierda
+        datos.Top = marca.Top
+        datos.ZOrder(self.MSO_SEND_BEHIND_TEXT)
 
     def _configurar_footer_en_rango_word(self, documento, seccion, footer, ruta_logo):
         rango_footer = footer.Range
@@ -435,6 +479,8 @@ class Generador:
                 ancho_col_logo = 4.8 * self.PUNTOS_POR_CM
                 ancho_col_texto = ancho_bloque - ancho_col_logo
                 padding = 0.15 * self.PUNTOS_POR_CM
+                desplazamiento_texto = 0.6 * self.PUNTOS_POR_CM
+                ancho_texto = ancho_col_texto - (2 * padding) - desplazamiento_texto
 
                 tam_fuente = 7
                 interlineado = tam_fuente + 1
@@ -442,13 +488,22 @@ class Generador:
                     self.TEXTO_FOOTER,
                     "Helvetica",
                     tam_fuente,
-                    ancho_col_texto - (2 * padding),
+                    ancho_texto,
                 )
 
-                y_texto = y_base_footer + (len(lineas) - 1) * interlineado
-                overlay.setFont("Helvetica", tam_fuente)
-                for linea in lineas:
-                    overlay.drawString(x_bloque + padding, y_texto, linea)
+                y_texto = y_base_footer + 0.3 * self.PUNTOS_POR_CM + (len(lineas) - 1) * interlineado
+                for indice_linea, linea in enumerate(lineas):
+                    texto = overlay.beginText(x_bloque + padding + desplazamiento_texto, y_texto)
+                    texto.setFont("Helvetica", tam_fuente)
+                    espacios = linea.count(" ")
+                    espacio_adicional = 0
+                    if indice_linea < len(lineas) - 1 and espacios:
+                        espacio_adicional = (
+                            ancho_texto - overlay.stringWidth(linea, "Helvetica", tam_fuente)
+                        ) / espacios
+                    texto.setWordSpace(espacio_adicional)
+                    texto.textOut(linea)
+                    overlay.drawText(texto)
                     y_texto -= interlineado
 
                 if imagen_logo is not None:
@@ -773,7 +828,7 @@ class Generador:
         self._centrar_bloque_por_margenes()
         self._asegurar_margen_inferior_minimo()
 
-    def agregar_texto_aclaratoria(self, foja_inicial, foja_final, fecha):
+    def agregar_texto_unilateral(self, foja_inicial, foja_final, fecha):
         textos = [
             (
                 "LA PRESENTE ACTA SE EXTIENDE DE LA FOJA SERIE NUMERO "

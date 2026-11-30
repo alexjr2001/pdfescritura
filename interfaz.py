@@ -31,6 +31,7 @@ class App:
         self.fecha_notario_texto_var = tk.StringVar()
         self.fecha_base_documento = date.today()
         self.tipo_documento_var = tk.StringVar(value="ESCRITURA")
+        self.documentos_a_generar_var = tk.StringVar(value="ambos")
         self.notario = ""
         self.numero_documento = ""
         self.boton_generar = None
@@ -97,7 +98,7 @@ class App:
 
         ctk.CTkOptionMenu(
             tipo_frame,
-            values=["ESCRITURA", "ACTA VEHICULAR", "ACLARATORIA"],
+            values=["ESCRITURA", "ACTA VEHICULAR", "UNILATERAL"],
             variable=self.tipo_documento_var,
             command=self._cambiar_tipo_documento,
             width=180,
@@ -244,7 +245,7 @@ class App:
     def cargar_personas(self, archivo):
         doc = Escritura(archivo)
 
-        if self.tipo_documento_var.get() == "ACLARATORIA":
+        if self.tipo_documento_var.get() == "UNILATERAL":
             self.personas = []
             self.firmantes = []
             self.numero_documento = ""
@@ -274,9 +275,9 @@ class App:
 
         if self.boton_generar is not None:
             texto = (
-                "Generar aclaratoria"
-                if tipo_documento == "ACLARATORIA"
-                else "Generar testimonio y parte"
+                "Generar unilateral"
+                if tipo_documento == "UNILATERAL"
+                else "GENERAR"
             )
             self.boton_generar.configure(text=texto)
 
@@ -291,7 +292,7 @@ class App:
 
         firmantes_a_mostrar = (
             []
-            if self.tipo_documento_var.get() == "ACLARATORIA"
+            if self.tipo_documento_var.get() == "UNILATERAL"
             else self.firmantes
         )
         for indice, firmante in enumerate(firmantes_a_mostrar):
@@ -390,7 +391,7 @@ class App:
             self.fecha_texto_vars.append(texto_fecha_var)
 
         if self.boton_agregar_firmante is not None:
-            if self.tipo_documento_var.get() == "ACLARATORIA":
+            if self.tipo_documento_var.get() == "UNILATERAL":
                 self.boton_agregar_firmante.pack_forget()
             else:
                 self.boton_agregar_firmante.pack(side="left")
@@ -463,6 +464,27 @@ class App:
         self.foja2 = ctk.CTkEntry(col2, placeholder_text="Ej: 440V", height=34)
         self.foja2.pack(fill="x")
 
+        if self.tipo_documento_var.get() != "UNILATERAL":
+            opciones_frame = ctk.CTkFrame(bottom, fg_color="transparent")
+            opciones_frame.pack(fill="x", padx=16, pady=(12, 0))
+            ctk.CTkLabel(
+                opciones_frame,
+                text="¿Qué deseas generar?",
+                font=ctk.CTkFont(size=12),
+                text_color="gray70",
+            ).pack(anchor="w", pady=(0, 6))
+            for texto, valor in (
+                ("Parte y testimonio", "ambos"),
+                ("Solo testimonio (PDF)", "testimonio"),
+                ("Solo parte (PDF, Word)", "parte"),
+            ):
+                ctk.CTkRadioButton(
+                    opciones_frame,
+                    text=texto,
+                    variable=self.documentos_a_generar_var,
+                    value=valor,
+                ).pack(anchor="w", pady=3)
+
         # ── Botón de generación unificada ─────────────────────────
         botones_frame = ctk.CTkFrame(bottom, fg_color="transparent")
         botones_frame.pack(fill="x", padx=16, pady=(16, 16))
@@ -470,9 +492,9 @@ class App:
         self.boton_generar = ctk.CTkButton(
             botones_frame,
             text=(
-                "Generar aclaratoria"
-                if self.tipo_documento_var.get() == "ACLARATORIA"
-                else "Generar testimonio y parte"
+                "Generar unilateral"
+                if self.tipo_documento_var.get() == "UNILATERAL"
+                else "GENERAR"
             ),
             height=42,
             font=ctk.CTkFont(size=13, weight="bold"),
@@ -728,34 +750,49 @@ class App:
 
     def generar_testimonio_y_parte(self):
 
+        tipo_documento = self.tipo_documento_var.get()
+        seleccion = self.documentos_a_generar_var.get() if tipo_documento != "UNILATERAL" else None
+        if seleccion is not None and seleccion not in {"ambos", "testimonio", "parte"}:
+            self._showerror("Error", "Seleccione qué documentos desea generar.")
+            return
+
         self._set_generando(True)
         self._actualizar_loader(0.12, "Preparando documento fuente...")
 
-        if self.tipo_documento_var.get() == "ACLARATORIA":
+        if tipo_documento == "UNILATERAL":
             try:
-                ruta_aclaratoria = self.generar_aclaratoria()
+                ruta_unilateral = self.generar_unilateral()
             finally:
                 self._set_generando(False)
 
-            if ruta_aclaratoria:
+            if ruta_unilateral:
                 self._showinfo(
                     "Éxito",
-                    f"Aclaratoria generada correctamente en:\n{ruta_aclaratoria}",
+                    f"Unilateral generada correctamente en:\n{ruta_unilateral}",
                 )
             return
 
-        ruta_fuente, temporal_a_eliminar, pagina_eliminada = Generador.preparar_fuente_sin_primera_pagina_blanca(self.ruta.get())
-
+        temporal_a_eliminar = None
         try:
-            self._actualizar_loader(0.32, "Generando testimonio PDF...")
-            ruta_testimonio = self.generar(mostrar_mensaje=False, ruta_fuente=ruta_fuente)
-            if not ruta_testimonio:
-                return
+            ruta_fuente, temporal_a_eliminar, pagina_eliminada = Generador.preparar_fuente_sin_primera_pagina_blanca(self.ruta.get())
+            archivos_generados = []
+            if seleccion in {"ambos", "testimonio"}:
+                self._actualizar_loader(0.32, "Generando testimonio PDF...")
+                ruta_testimonio = self.generar(mostrar_mensaje=False, ruta_fuente=ruta_fuente)
+                if not ruta_testimonio:
+                    return
+                archivos_generados.append(f"- Testimonio PDF: {ruta_testimonio}")
 
-            self._actualizar_loader(0.68, "Generando parte Word/PDF...")
-            rutas_parte = self.generar_parte(mostrar_mensaje=False, ruta_fuente=ruta_fuente)
-            if not rutas_parte:
-                return
+            if seleccion in {"ambos", "parte"}:
+                self._actualizar_loader(0.68, "Generando parte Word/PDF...")
+                rutas_parte = self.generar_parte(mostrar_mensaje=False, ruta_fuente=ruta_fuente)
+                if not rutas_parte:
+                    return
+                ruta_word_parte, ruta_pdf_parte = rutas_parte
+                archivos_generados.extend([
+                    f"- Parte Word: {ruta_word_parte}",
+                    f"- Parte PDF: {ruta_pdf_parte}",
+                ])
 
             self._actualizar_loader(0.96, "Finalizando...")
         finally:
@@ -763,22 +800,16 @@ class App:
                 os.remove(temporal_a_eliminar)
             self._set_generando(False)
 
-        ruta_word_parte, ruta_pdf_parte = rutas_parte
-
         aviso_pagina = ""
         if pagina_eliminada:
             aviso_pagina = "\n\nAviso: se detectó y eliminó una primera página en blanco del Word fuente."
 
         self._showinfo(
             "Éxito",
-            "Documentos generados correctamente:\n"
-            f"- Testimonio PDF: {ruta_testimonio}\n"
-            f"- Parte Word: {ruta_word_parte}\n"
-            f"- Parte PDF: {ruta_pdf_parte}"
-            f"{aviso_pagina}"
+            "Documentos generados correctamente:\n" + "\n".join(archivos_generados) + aviso_pagina,
         )
 
-    def generar_aclaratoria(self):
+    def generar_unilateral(self):
         if not self.ruta.get():
             self._showerror("Error", "Seleccione un documento.")
             return None
@@ -819,21 +850,21 @@ class App:
         )
         try:
             generador = Generador(ruta_fuente)
-            generador.agregar_texto_aclaratoria(
+            generador.agregar_texto_unilateral(
                 f1,
                 f2,
                 fecha_a_texto_interfaz(fecha_notario),
             )
             ruta_salida = (
                 f"{os.path.splitext(os.path.abspath(self.ruta.get()))[0]} "
-                "ACLARATORIA.docx"
+                "UNILATERAL.docx"
             )
             generador.guardar(ruta_salida)
             return ruta_salida
         except Exception as exc:
             self._mostrar_error_y_loguear(
-                "interfaz.generar_aclaratoria",
-                "La generación de la aclaratoria falló antes de completar el guardado.",
+                "interfaz.generar_unilateral",
+                "La generación de la unilateral falló antes de completar el guardado.",
                 exc=exc,
             )
             return None
