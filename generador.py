@@ -47,7 +47,7 @@ class Generador:
     MSO_SEND_BEHIND_TEXT = 5
     ENCABEZADO_TOP = 18 + 0.5 * PUNTOS_POR_CM
     ENCABEZADO_ALTURA_DATOS = 46
-    COLOR_ENCABEZADO = 0x401000  # Azul oscuro RGB(0, 16, 64), en formato BGR de Word.
+    COLOR_ENCABEZADO = 0xE1190D  # Azul oscuro RGB(13, 25, 225), en formato BGR de Word.
     TEXTO_FOOTER = (
         "Se emite el presente testimonio de conformidad con lo regulado por los artículos 24° y 28° del Decreto "
         "Legislativo N° 1049 - Decreto Legislativo del Notariado, en concordancia con lo regulado por la ley de "
@@ -149,7 +149,7 @@ class Generador:
         texto_datos.Text = self.DATOS_NOTARIA
         texto_datos.Font.Name = "Calibri"
         texto_datos.Font.Size = 9
-        texto_datos.Font.Bold = self.MSO_FALSE
+        texto_datos.Font.Bold = self.MSO_TRUE
         texto_datos.Font.Color = self.COLOR_ENCABEZADO
         texto_datos.ParagraphFormat.SpaceBefore = 0
         texto_datos.ParagraphFormat.SpaceAfter = 0
